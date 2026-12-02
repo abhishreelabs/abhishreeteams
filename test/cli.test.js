@@ -100,9 +100,81 @@ test('Claude, Codex and Copilot adapters install without replacing custom files'
 test('refuses to touch symbolic-link AGENTS.md',t=>{
   const ctx=sandbox(t), target=path.join(ctx.cwd,'real.txt');
   fs.writeFileSync(target,'Safe\n');
-  fs.symlinkSync(target,path.join(ctx.cwd,'AGENTS.md'));
+  try { fs.symlinkSync(target,path.join(ctx.cwd,'AGENTS.md')); } catch (error) {
+    if (process.platform==='win32' && ['EPERM','EACCES'].includes(error.code)) return t.skip('Windows symlink permission unavailable');
+    throw error;
+  }
   const result=run(['--agents'],ctx);
   assert.notEqual(result.status,0);
   assert.match(result.stderr,/symbolic link/);
   assert.equal(fs.readFileSync(target,'utf8'),'Safe\n');
+});
+
+test('CRLF and no-final-newline project instructions round trip exactly',t=>{
+  for (const original of ['# Rules\r\nKeep all data.\r\n\r\n','# Rules\r\nKeep all data.','\n  # Rules  \n\n']) {
+    const ctx=sandbox(t), dest=path.join(ctx.cwd,'AGENTS.md');
+    fs.writeFileSync(dest,original);
+    success(run(['--agents'],ctx));
+    const installed=fs.readFileSync(dest,'utf8');
+    assert.ok(installed.startsWith(original));
+    if (original.includes('\r\n')) assert.equal(installed.replace(/\r\n/g,'').includes('\n'),false);
+    success(run(['--agents','--doctor'],ctx));
+    success(run(['--agents','--uninstall'],ctx));
+    assert.equal(fs.readFileSync(dest,'utf8'),original);
+  }
+});
+
+test('malformed, reversed, duplicate and nested markers are refused',t=>{
+  const begin='<!-- abhishreeteams:begin -->',end='<!-- abhishreeteams:end -->';
+  for (const original of [begin,end,end+'\n'+begin,begin+'\n'+begin+'\n'+end+'\n'+end,begin+'\n'+end+'\n'+begin+'\n'+end]) {
+    const ctx=sandbox(t),dest=path.join(ctx.cwd,'AGENTS.md');
+    fs.writeFileSync(dest,original);
+    for (const action of [[],['--doctor'],['--uninstall']]) {
+      const result=run(['--agents',...action],ctx);
+      assert.notEqual(result.status,0);
+      assert.match(result.stderr,/Malformed managed section/);
+      assert.equal(fs.readFileSync(dest,'utf8'),original);
+    }
+    assert.equal(fs.existsSync(path.join(ctx.cwd,'.abhishreeteams')),false);
+  }
+});
+
+test('invalid host values cannot escape the intended directories',t=>{
+  const ctx=sandbox(t);
+  for (const args of [['--host','../outside'],['--host','portable'],['--host'],['--host','gemini','--host','claude'],['--host','C:\\outside']]) {
+    assert.notEqual(run(args,ctx).status,0);
+  }
+  assert.deepEqual(fs.readdirSync(ctx.home),[]);
+  assert.deepEqual(fs.readdirSync(ctx.cwd),[]);
+});
+
+test('refuses symlink ancestor and dangling symlink',t=>{
+  const ctx=sandbox(t), target=path.join(ctx.home,'external');
+  fs.mkdirSync(target);
+  const link=path.join(ctx.cwd,'.abhishreeteams');
+  try { fs.symlinkSync(target,link,process.platform==='win32'?'junction':'dir'); }
+  catch (error) { if (process.platform==='win32' && ['EPERM','EACCES'].includes(error.code)) return t.skip('Windows symlink permission unavailable'); throw error; }
+  assert.notEqual(run(['--agents'],ctx).status,0);
+  assert.deepEqual(fs.readdirSync(target),[]);
+  assert.equal(fs.existsSync(path.join(ctx.cwd,'AGENTS.md')),false);
+  fs.unlinkSync(link);
+  try { fs.symlinkSync(path.join(ctx.cwd,'missing'),path.join(ctx.cwd,'AGENTS.md'),'file'); }
+  catch (error) { if (process.platform==='win32' && ['EPERM','EACCES'].includes(error.code)) return t.skip('Windows file symlink permission unavailable'); throw error; }
+  assert.notEqual(run(['--agents'],ctx).status,0);
+  assert.equal(fs.existsSync(path.join(ctx.cwd,'missing')),false);
+});
+
+test('unexpected write failure is reported and retry completes installation',t=>{
+  const ctx=sandbox(t),dest=path.join(ctx.cwd,'AGENTS.md'),preload=path.join(ctx.home,'fault.cjs');
+  const original='# Existing instructions\n';
+  fs.writeFileSync(dest,original);
+  fs.writeFileSync(preload,"const fs=require('node:fs');const write=fs.writeFileSync;let count=0;fs.writeFileSync=function(p,...args){if(String(p).includes('roles') && ++count===2)throw Error('injected write failure');return write.call(this,p,...args);};");
+  const result=spawnSync(process.execPath,['--require',preload,cli,'--agents'],{cwd:ctx.cwd,env:{...process.env,HOME:ctx.home,USERPROFILE:ctx.home},encoding:'utf8'});
+  assert.notEqual(result.status,0);
+  assert.match(result.stderr,/injected write failure.*operation incomplete/);
+  assert.ok(fs.readFileSync(dest,'utf8').startsWith(original));
+  success(run(['--agents'],ctx));
+  success(run(['--agents','--doctor'],ctx));
+  success(run(['--agents','--uninstall'],ctx));
+  assert.equal(fs.readFileSync(dest,'utf8'),original);
 });
