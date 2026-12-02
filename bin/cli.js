@@ -20,7 +20,7 @@ Usage:
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 function exists(p) { return fs.existsSync(p); }
 function list(dir) { return fs.readdirSync(dir).filter(f => fs.statSync(path.join(dir,f)).isFile()).sort(); }
-function safe(p) { if (exists(p) && fs.lstatSync(p).isSymbolicLink()) throw Error('Refusing symbolic link: ' + p); }
+function safe(p) { for (let at=path.resolve(p); ; at=path.dirname(at)) { if (exists(at) && fs.lstatSync(at).isSymbolicLink()) throw Error('Refusing symbolic link: ' + at); if (at===path.dirname(at)) break; } }
 function file(src, dest, action, dry) {
   safe(dest);
   const content = read(src), current = exists(dest) ? read(dest) : null;
@@ -55,8 +55,11 @@ function agents(dest, action, dry) {
   if (action === 'uninstall') {
     if (a < 0) return;
     if (original.slice(a,b+end.length) !== block) throw Error('Refusing to remove changed section: '+dest);
-    let updated = (original.slice(0,a) + original.slice(b+end.length)).trim();
-    if (updated) updated += '\n';
+    let before=original.slice(0,a), after=original.slice(b+end.length);
+    // Remove only the separators introduced by installation; preserve custom text.
+    if (before.endsWith('\n')) before=before.slice(0,-1);
+    if (after.startsWith('\n')) after=after.slice(1);
+    const updated=before+after;
     console.log(dry?'Would update':'Updated',dest);
     if (!dry) { if (updated) fs.writeFileSync(dest,updated); else fs.unlinkSync(dest); }
     return;
@@ -65,7 +68,7 @@ function agents(dest, action, dry) {
     if (original.slice(a,b+end.length) !== block) throw Error('Refusing to replace changed section: '+dest);
     console.log('Already installed',dest); return;
   }
-  const updated = (original.trimEnd() ? original.trimEnd()+'\n\n':'') + block + '\n';
+  const updated = (original ? original+'\n' : '') + block + '\n';
   console.log(dry?'Would update':'Updated',dest);
   if (!dry) fs.writeFileSync(dest,updated,{flag:exists(dest)?'w':'wx'});
 }
@@ -100,7 +103,7 @@ function main() {
     for (const f of list(dir).filter(f=>f!=='README.md')) add(path.join(dir,f),path.join(base,f));
   }
   // All conflicts are checked before changing any file, avoiding partially applied installs.
-  if (action==='install' && !dry) operations.forEach(op=>op(true));
+  if ((action==='install' || action==='uninstall') && !dry) operations.forEach(op=>op(true));
   operations.forEach(op=>op(dry));
   console.log('AbhishreeTeams '+action+(dry?' preview':'')+' complete');
 }
