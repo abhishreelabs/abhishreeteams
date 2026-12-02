@@ -32,8 +32,18 @@ try {
   for (const [file, fixture] of [['SKILL.md','SKILL.md'],['adapters/portable/AGENTS.md','AGENTS.md']]) {
     assert.deepEqual(fs.readFileSync(path.join(installed,file)), fs.readFileSync(path.join(root,'test/fixtures/v1.0.1',fixture)), 'Fixture mismatch: '+file);
   }
-  const other = versions.filter(v => v !== '1.0.1');
-  if (other.length) console.warn('Other published versions require separate migration assessment:', other.join(', '));
+  for (const old of versions.filter(v => v !== '1.0.1')) {
+    const [archive] = JSON.parse(npm(['pack','abhishreeteams@'+old,'--ignore-scripts','--json']));
+    fs.rmSync(path.join(temp,'node_modules'),{recursive:true,force:true});
+    npm(['install','--ignore-scripts','--no-audit','--no-fund','--no-package-lock',path.join(temp,archive.filename)]);
+    const historical = {};
+    for (const file of Object.keys(legacy)) {
+      const target=path.join(installed,file);
+      if (fs.existsSync(target)) historical[file]=gitHash(fs.readFileSync(target));
+    }
+    console.log('HISTORICAL '+old+' '+JSON.stringify(historical));
+    console.log('HISTORICAL CLI '+old+' '+(fs.existsSync(path.join(installed,'bin/cli.js'))?JSON.stringify(fs.readFileSync(path.join(installed,'bin/cli.js'),'utf8')):'absent'));
+  }
   console.log('Verified all legacy hashes against the published v1.0.1 tarball.');
 } finally {
   fs.rmSync(temp,{recursive:true,force:true});
