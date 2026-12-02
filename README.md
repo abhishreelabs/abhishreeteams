@@ -63,7 +63,9 @@ content recorded in a versioned SHA-256 manifest. It backs up changed pristine
 files before replacement; edited managed files are refused. For a customized
 legacy unmarked AGENTS.md, existing text is preserved, so reconcile redundant
 old team instructions manually. Keep manifests intact and review backups before
-removing them. Ordinary installs never overwrite differing files.
+removing them. The managed AGENTS.md block also carries its own body hash,
+so a pristine block can be upgraded even when the manifest is missing.
+Hashes detect accidental edits, not malicious modifications. Ordinary installs never overwrite differing files.
 
 ## CLI maintenance
 
@@ -86,12 +88,22 @@ rather than replacing the file. Run the installer only in a trusted workspace
 with no concurrent filesystem writers. Individual file changes are guarded,
 but a crash or filesystem failure can leave a partial installation; rerun the
 same command after resolving the reported error (including `--upgrade` if used).
-New files are staged before publication; hard-link support is required on the
-installation filesystem. A hard crash can leave `.abhishreeteams-tmp-*`
+New files are staged before publication. On filesystems without hard-link
+support, the installer warns and falls back to non-atomic exclusive copying.
+A crash during that fallback can leave an incomplete file; inspect and move
+it aside before retrying. A hard crash can leave `.abhishreeteams-tmp-*`
 directories; inspect and remove these manually once no installer is active.
 Symlinks above the canonical home/workspace root are supported; symlinks below
 it are refused, including dotfiles-manager links. Invalid UTF-8 is refused.
-Backups and empty directories are retained intentionally.
+Backups and empty directories are retained intentionally. Backups and the
+manifest may appear in Git status or host discovery directories; review them
+before committing. Host discovery behavior needs interactive validation.
+If a dotfiles manager symlinks a destination below home, install manually
+in the resolved target following the host instructions. If an editor converts
+line endings in a tracked file, its byte-exact hash no longer matches; back up
+and compare the content with the original release before moving it aside and
+reinstalling. --agents targets the current directory, not necessarily a Git
+repository.
 
 ## Execution modes
 
@@ -131,11 +143,14 @@ Requires Node.js 18 or later. The installer uses only Node core modules.
 
 ```bash
 npm test
-npm pack --dry-run
+npm run verify:legacy # requires public npm registry access
 ```
 
 The tests cover cross-host installer behavior, non-destructive `AGENTS.md`
 editing, idempotence, conflict refusal, diagnostics, uninstall, and dry-run.
+The suite packs and installs the actual tarball into an isolated project and
+checks the shipped files. A separate registry check compares legacy hashes
+and fixtures with the published v1.0.1 tarball.
 GitHub Actions checks Node 18 (legacy compatibility), 22 and 24 on Linux,
 plus Node 24 on Windows and macOS. See [CHANGELOG.md](CHANGELOG.md) for release history.
 Only maintained Node releases are recommended for production.
