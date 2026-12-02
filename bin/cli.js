@@ -56,8 +56,18 @@ function stagedWrite(dest, original, updated) {
     const now = exists(dest) ? read(dest) : null;
     if (now !== original) throw Error('File changed during installation: ' + dest);
     // A hard link publishes a complete new file without replacing an existing path.
-    if (original === null) fs.linkSync(staged, dest);
-    else fs.renameSync(staged, dest);
+    if (original === null) {
+      try {
+        fs.linkSync(staged, dest);
+      } catch (error) {
+        if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EMLINK'].includes(error.code)) throw error;
+        safe(dest);
+        console.warn('Hard links unavailable; using non-atomic exclusive copy for ' + dest);
+        fs.copyFileSync(staged, dest, fs.constants.COPYFILE_EXCL);
+      }
+    } else {
+      fs.renameSync(staged, dest);
+    }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
@@ -86,6 +96,7 @@ function backup(dest, value, dry = false) {
     if (read(target) !== value) throw Error('Backup conflict: ' + target);
   } else if (!dry) stagedWrite(target, null, value);
   log('Backup', target);
+  if (!dry && !quiet) console.warn('Backup retained; review it before committing or exposing it to host discovery.');
 }
 function file(src, dest, action, dry) {
   safe(dest);
@@ -112,13 +123,11 @@ function file(src, dest, action, dry) {
   log(dry ? 'Would install' : 'Installed', dest);
   if (!dry) { stagedWrite(dest, null, content); record(dest, content); }
 }
-function agents(dest, action, dry) {
-  safe(dest);
-  const original = exists(dest) ? read(dest) : '';
-  const source = read(path.join(root,'adapters/portable/AGENTS.md')).trimEnd();
-  const eol = original.includes('\r\n') ? '\r\n' : '\n';
+function buildBlock(source, eol) {
   const body = source.replace(/\r?\n/g, eol);
-  const block = start + eol + '<!-- abhishreeteams:version=' + version + ';sha256=' + hash(body) + ' -->' + eol + body + eol + end;
+  return start + eol + '<!-- abhishreeteams:version=' + version + ';sha256=' + hash(body) + ' -->' + eol + body + eol + end;
+}
+function parseMarkers(original, dest) {
   const markers = [];
   let offset = 0;
   let fence = null;
@@ -136,14 +145,27 @@ function agents(dest, action, dry) {
   const a = starts[0]?.offset ?? -1;
   const b = ends[0]?.offset ?? -1;
   if ((a < 0) !== (b < 0) || (a >= 0 && (b < a || starts.length !== 1 || ends.length !== 1)))
-    throw Error('Malformed managed section: '+dest);
+    throw Error('Malformed managed section: ' + dest);
+  return { a, b, fence };
+}
+function embeddedPristine(block) {
+  const match = block.match(/^<!-- abhishreeteams:begin -->(\r?\n)<!-- abhishreeteams:version=(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.+-]+)?);sha256=([a-f0-9]{64}) -->\1([\s\S]*)\1<!-- abhishreeteams:end -->$/);
+  return Boolean(match && hash(match[4]) === match[3]);
+}
+function agents(dest, action, dry) {
+  safe(dest);
+  const original = exists(dest) ? read(dest) : '';
+  const source = read(path.join(root,'adapters/portable/AGENTS.md')).trimEnd();
+  const eol = original.includes('\r\n') ? '\r\n' : '\n';
+  const block = buildBlock(source, eol);
+  const { a, b, fence } = parseMarkers(original, dest);
   if (action === 'doctor') {
     if (a < 0 || original.slice(a,b+end.length) !== block) throw Error('Missing or modified managed section: '+dest);
     log('OK', dest); return;
   }
   if (action === 'uninstall') {
     if (a < 0) return;
-    if (original.slice(a,b+end.length) !== block && !pristine(dest, original.slice(a,b+end.length))) throw Error('Refusing to remove changed section: '+dest);
+    if (original.slice(a,b+end.length) !== block && !pristine(dest, original.slice(a,b+end.length)) && !embeddedPristine(original.slice(a,b+end.length))) throw Error('Refusing to remove changed section: '+dest);
     let before=original.slice(0,a), after=original.slice(b+end.length);
     // Remove only the separators introduced by installation; preserve custom text.
     if (before.endsWith(eol)) before=before.slice(0,-eol.length);
@@ -156,7 +178,7 @@ function agents(dest, action, dry) {
   if (a >= 0) {
     const previous = original.slice(a,b+end.length);
     if (previous !== block) {
-      if (!opts.has('--upgrade') || !pristine(dest, previous)) throw Error('Refusing to replace changed section: '+dest);
+      if (!opts.has('--upgrade') || (!pristine(dest, previous) && !embeddedPristine(previous))) throw Error('Refusing to replace changed section: '+dest);
       log(dry ? 'Would upgrade' : 'Upgraded', dest);
       backup(dest, original, dry);
       if (!dry) { stagedWrite(dest, original, original.slice(0,a)+block+original.slice(b+end.length)); record(dest, block); }
@@ -166,6 +188,7 @@ function agents(dest, action, dry) {
   if (fence) throw Error('Unclosed Markdown fence: ' + dest);
   const oldPortable = legacy['adapters/portable/AGENTS.md'] === gitHash(original);
   if (oldPortable && !opts.has('--upgrade')) throw Error('Legacy portable instructions detected; rerun with --agents --upgrade');
+  if (original && !oldPortable && !quiet) console.warn('Preserving existing unmarked AGENTS.md; review any redundant older team instructions.');
   const updated = (original && !oldPortable ? original+eol : '') + block + eol;
   log(dry?'Would update':'Updated',dest);
   if (oldPortable) backup(dest, original, dry);
@@ -187,6 +210,7 @@ function main() {
   const action=opts.has('--doctor')?'doctor':opts.has('--uninstall')?'uninstall':'install', dry=opts.has('--dry-run');
   if (opts.has('--upgrade') && action !== 'install') throw Error('--upgrade requires install mode');
   trustedRoot = fs.realpathSync(host === 'portable' ? process.cwd() : os.homedir());
+  if (host === 'portable' && action === 'install' && !exists(path.join(trustedRoot, '.git'))) console.warn('No .git entry in current directory; installing into ' + trustedRoot);
   const home=trustedRoot, base=host==='gemini'?path.join(home,'.gemini/config/skills/abhishreeteams')
     :host==='claude'?path.join(home,'.claude/agents')
     :host==='codex'?path.join(home,'.codex/agents')
