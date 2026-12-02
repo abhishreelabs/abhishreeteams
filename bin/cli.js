@@ -76,7 +76,7 @@ function record(dest, value) {
 }
 function pristine(dest, value, src) {
   const item = manifest[key(dest)];
-  return (item && item.sha256 === hash(value)) ||
+  return (item && typeof item.version === 'string' && item.sha256 === hash(value)) ||
     (src && legacy[path.relative(root, src).split(path.sep).join('/')] === gitHash(value));
 }
 function backup(dest, value, dry = false) {
