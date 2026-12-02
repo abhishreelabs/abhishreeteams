@@ -1,78 +1,130 @@
 # AbhishreeTeams
 
-> **Portable 5-role engineering & QA team orchestration protocol for AI coding agents.**  
-> Project Manager, Researcher, Full-stack Engineer, Test Engineer, Code Reviewer, plus optional Go-Live Specialists.
+> Portable engineering and QA orchestration for AI coding agents. Select the
+> smallest useful workflow, verify actual behavior, and preserve project rules.
 
 [![npm version](https://img.shields.io/npm/v/abhishreeteams?style=for-the-badge&logo=npm)](https://www.npmjs.com/package/abhishreeteams)
 
----
+## Install
 
-## Quick Install & Usage
+**Gemini / Antigravity global skill**:
 
-### 1. Install as a Global Antigravity Skill (Recommended)
 ```bash
 npx abhishreeteams
 ```
-This installs `SKILL.md` to `~/.gemini/config/skills/abhishreeteams/SKILL.md` so every Antigravity session across all your repositories automatically discovers and uses it.
 
-Or install via the Skills CLI:
+This installs `SKILL.md`, all canonical role files, supporting specialist
+information, and orchestration protocols under
+`~/.gemini/config/skills/abhishreeteams/`.
+
+**Portable repository instructions** (Cursor or other hosts that consume `AGENTS.md`):
+
+```bash
+npx abhishreeteams --agents
+```
+
+This keeps existing `AGENTS.md` content and adds a marked AbhishreeTeams section.
+It also installs role definitions under `.abhishreeteams/roles/`.
+Running the command again is safe; modified managed content is never
+silently overwritten.
+
+**Dedicated agent profiles** (host-specific behavior and tools vary):
+
+```bash
+npx abhishreeteams --host claude
+npx abhishreeteams --host codex
+npx abhishreeteams --host copilot
+```
+
+These install bundled profiles to the host's default *personal* agent directory.
+For project-local host agent profiles, review and copy the definitions in
+[adapters/](adapters/) manually. Host availability must be verified in
+the host itself. Existing conflicting files are not overwritten.
+
+You can also use the community Skills CLI:
+
 ```bash
 npx skills add abhishreelabs/abhishreeteams --skill abhishreeteams
 ```
 
-### 2. Use with Other AI Agents (Cursor, Claude Code, Codex, Copilot)
-Copy the portable `AGENTS.md` into any repository:
+This is a separate installer with its own supported destinations.
+
+## CLI maintenance
+
 ```bash
-npx abhishreeteams --agents
+npx abhishreeteams --agents --dry-run
+npx abhishreeteams --agents --doctor
+npx abhishreeteams --agents --uninstall
+npx abhishreeteams --host claude --doctor
+npx abhishreeteams --version
 ```
-You can also use the host-specific adapters in [adapters/](adapters/).
 
----
+Use the same `--agents` or `--host` selector when diagnosing or removing
+an installation. `--uninstall` removes only unchanged managed content and
+preserves unrelated `AGENTS.md` instructions. Existing modified managed
+files must be reconciled manually. If a conflict exists, installation fails
+rather than replacing the file.
 
-## Team
+**Note:** The version in this PR is not published to npm until separately
+released; plain `npx abhishreeteams` uses the npm-published version, not
+automatically the code from an unmerged branch.
 
-The five core roles are:
+## Execution modes
 
-1. **Project Manager** — clarifies outcomes, scopes work, coordinates dependencies, and owns acceptance status.
-2. **Researcher** — investigates code and technical facts, reporting evidence without editing.
-3. **Full-stack Engineer** — implements approved changes with focused scope.
-4. **Test Engineer** — verifies behavior with targeted checks and real interaction acceptance.
-5. **Code Reviewer** — independently reviews implementation and evidence without editing.
+| Mode | When | Typical activities |
+| --- | --- | --- |
+| FAST | Small, known change | Implement and targeted verification |
+| STANDARD | Normal feature/fix | Implement, test, risk-based review |
+| DEEP | Cross-system or complex | Research, plan, implement, test, independent review |
+| AUDIT | Investigate/readiness | Read-only evidence collection and gap report |
+| TAKEOVER | Resume or freeze development | Reconcile prior work, finish pending scope, audit |
 
-Optional specialists are documented in [optional-specialists.md](optional-specialists.md). Add them only when their expertise is needed.
+The canonical role descriptions are in [roles/](roles/). The five
+engineering roles are Project Manager, Researcher, Full-stack Engineer,
+Test Engineer, and Code Reviewer. These are responsibilities, **not a
+requirement to launch five subagents**. Optional specialists are documented
+in [optional-specialists.md](optional-specialists.md).
 
-## Portable source of truth
+If native subagents are unavailable, one agent may execute the phases
+sequentially. It must not pretend independent review took place.
 
-The role prompts in [roles/](roles/) are canonical and project-neutral. Before working in a repository, each role must also read that repository's instructions and use its conventions, tools, and test commands. Repository rules override generic examples here.
+## Safety and efficiency
 
-## Workflow
+See [SKILL.md](SKILL.md), [efficiency protocol](protocols/efficiency.md),
+and [takeover protocol](protocols/takeover.md). Key properties:
 
-- Investigation-only requests go to the Researcher.
-- Review-only requests go to the Code Reviewer.
-- Known small changes follow implementation -> targeted testing.
-- Unfamiliar or complex work follows research -> planning -> implementation -> acceptance testing -> risk-based review.
-- Do not activate every role as a ritual; use only the roles needed.
-- Research findings gate plans and implementation. Testing starts after implementation in scope is complete. Review starts with test results and remaining verification gaps.
-- Independent scopes may run in parallel. Do not assign overlapping files or coupled interfaces to multiple members (**Many Readers, One Writer**).
-- **Zero Self-Review & Anti-Sycophancy:** Implementing agents never review or sign off on their own work. The Code Reviewer runs in a fresh context with only the original requirement, diff, and Test Engineer logs, actively hunting for defects and classifying findings strictly as **Blocking Bug**, **Security Vulnerability**, or **Non-blocking Nit**.
-- **Deterministic Black-Box Verification & Retry Cap:** The Test Engineer verifies against acceptance criteria with raw command/browser evidence (never tautological tests or unsupported claims). Cap rework loops at **3 attempts** before escalating blockers to the user.
-- **Read-Only Specialist Tooling:** Invoke read-only specialists (Researcher, Code Reviewer, Optional Specialists) with read-only shell/search access (`grep`, `git diff`) where supported by the host rather than `read_file`-only stubs.
-- Confirm design agreement before UI changes and arrange real interaction acceptance for user-facing behavior.
-- Rework only the affected scope when new evidence shows an acceptance gap.
+- Minimal necessary roles and skill loading; targeted reads and reused evidence.
+- Ponytail, GSD, and Superpowers integration only if actually present.
+- Many Readers, One Writer, avoiding concurrent conflicting edits.
+- Evidence-based verification, reviewer read-only context, and honest gaps.
+- No commit, push, merge, publication, deployment or shared-data modification
+  without the relevant authorization.
+- No guarantee of future production uptime from a point-in-time audit.
 
-Every assignment states objective, scope, non-goals, prerequisite evidence, shared interface contracts, deliverable, acceptance criteria, and owner.
+## Development
 
-Every member reports conclusions, work actually completed, evidence, uncovered scope, blockers, and remaining risks. Separate what was implemented from what was verified. Distinguish application failures from environment/permission blockers and unknown results.
+Requires Node.js 18 or later. The installer uses only Node core modules.
 
-No member may commit, push, publish, deploy, alter shared data, or perform destructive operations without explicit user authorization.
+```bash
+npm test
+npm pack --dry-run
+```
+
+The tests cover cross-host installer behavior, non-destructive `AGENTS.md`
+editing, idempotence, conflict refusal, diagnostics, uninstall, and dry-run.
+GitHub Actions checks Node 18 and Node 22. See [REVIEW.md](REVIEW.md)
+for findings, limitations and follow-up work.
 
 ## Host adapters
 
-Adapters are translations of these role definitions, not a guarantee of identical host behavior:
-
-- [GitHub Copilot / VS Code](adapters/copilot/README.md)
 - [Claude Code](adapters/claude/README.md)
-- [OpenAI Codex](adapters/codex/README.md)
-- [Antigravity and other hosts](adapters/portable/README.md)
+- [Codex](adapters/codex/README.md)
+- [GitHub Copilot](adapters/copilot/README.md)
+- [Portable / Gemini](adapters/portable/README.md)
 
-Each host decides how it discovers agents, delegates work, and applies permissions. Follow that host's current official documentation and verify the profiles are actually available before relying on them. Parent-session permissions and project instructions remain authoritative.
+Adapters are translations of role definitions, not identical capability
+guarantees. Follow the active project's own instructions and host permissions.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
