@@ -1,7 +1,7 @@
 {
   "name": "abhishreeteams",
-  "version": "1.0.1",
-  "description": "Portable 5-role engineering & QA team orchestration protocol for AI coding agents",
+  "version": "1.1.0",
+  "description": "Portable, safety-first engineering and QA orchestration for AI coding agents",
   "bin": {
     "abhishreeteams": "./bin/cli.js"
   },
@@ -11,15 +11,23 @@
     "optional-specialists.md",
     "roles/",
     "adapters/",
-    "bin/"
+    "protocols/",
+    "bin/",
+    "LICENSE"
   ],
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check bin/cli.js && node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "keywords": [
     "ai",
     "agents",
     "skills",
     "orchestration",
-    "qa",
-    "abhishreeteams"
+    "qa"
   ],
   "license": "MIT",
   "repository": {
