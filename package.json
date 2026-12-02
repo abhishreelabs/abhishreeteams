@@ -17,7 +17,8 @@
   ],
   "scripts": {
     "test": "node --test",
-    "check": "node --check bin/cli.js && node --test"
+    "check": "node --check bin/cli.js && node --test",
+    "verify:legacy": "node scripts/verify-legacy-registry.js"
   },
   "engines": {
     "node": ">=18"
