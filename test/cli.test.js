@@ -250,3 +250,27 @@ test('symlink above trusted home or cwd is accepted',t=>{
   success(run(['--agents'], {...ctx,cwd:link}));
   assert.ok(fs.existsSync(path.join(ctx.home,'AGENTS.md')));
 });
+
+test('exclusive copy fallback installs when hard links are unsupported',t=>{
+  const ctx=sandbox(t), preload=path.join(ctx.home,'no-links.cjs');
+  fs.writeFileSync(preload,"const fs=require('node:fs');fs.linkSync=()=>{const e=Error('unsupported');e.code='ENOTSUP';throw e;};");
+  const result=spawnSync(process.execPath,['--require',preload,cli,'--agents'],{cwd:ctx.cwd,env:{...process.env,HOME:ctx.home,USERPROFILE:ctx.home},encoding:'utf8'});
+  success(result);
+  assert.match(result.stderr,/non-atomic exclusive copy/);
+  success(run(['--agents','--doctor'],ctx));
+});
+
+test('embedded marker verifies previous release even when manifest is absent',t=>{
+  const ctx=sandbox(t),dest=path.join(ctx.cwd,'AGENTS.md');
+  const body='Prior version instructions';
+  const digest=require('node:crypto').createHash('sha256').update(body).digest('hex');
+  const previous=['# Project rules','','<!-- abhishreeteams:begin -->','<!-- abhishreeteams:version=1.0.9;sha256='+digest+' -->',body,'<!-- abhishreeteams:end -->',''].join('\n');
+  fs.writeFileSync(dest,previous);
+  success(run(['--agents','--upgrade'],ctx));
+  success(run(['--agents','--doctor'],ctx));
+  assert.match(fs.readFileSync(dest,'utf8'),/^# Project rules/);
+  const bad=sandbox(t), badDest=path.join(bad.cwd,'AGENTS.md');
+  fs.writeFileSync(badDest,previous.replace(body,'User-modified instructions'));
+  assert.notEqual(run(['--agents','--upgrade'],bad).status,0);
+  assert.equal(fs.readFileSync(badDest,'utf8'),previous.replace(body,'User-modified instructions'));
+});
