@@ -52,6 +52,8 @@ This is a separate installer with its own supported destinations.
 ## CLI maintenance
 
 ```bash
+npx abhishreeteams --doctor       # default Gemini / Antigravity
+npx abhishreeteams --uninstall    # default Gemini / Antigravity
 npx abhishreeteams --agents --dry-run
 npx abhishreeteams --agents --doctor
 npx abhishreeteams --agents --uninstall
@@ -59,15 +61,15 @@ npx abhishreeteams --host claude --doctor
 npx abhishreeteams --version
 ```
 
-Use the same `--agents` or `--host` selector when diagnosing or removing
+For the default installation, omit the selector (or use `--host gemini`).
+Otherwise use the same `--agents` or `--host` selector when diagnosing or removing
 an installation. `--uninstall` removes only unchanged managed content and
 preserves unrelated `AGENTS.md` instructions. Existing modified managed
 files must be reconciled manually. If a conflict exists, installation fails
-rather than replacing the file.
-
-**Note:** The version in this PR is not published to npm until separately
-released; plain `npx abhishreeteams` uses the npm-published version, not
-automatically the code from an unmerged branch.
+rather than replacing the file. Run the installer only in a trusted workspace
+with no concurrent filesystem writers. Individual file changes are guarded,
+but a crash or filesystem failure can leave a partial installation; rerun the
+same command after resolving the reported error.
 
 ## Execution modes
 
@@ -112,8 +114,9 @@ npm pack --dry-run
 
 The tests cover cross-host installer behavior, non-destructive `AGENTS.md`
 editing, idempotence, conflict refusal, diagnostics, uninstall, and dry-run.
-GitHub Actions checks Node 18 and Node 22. See [REVIEW.md](REVIEW.md)
-for findings, limitations and follow-up work.
+GitHub Actions checks Node 18 (legacy compatibility), 22 and 24 on Linux,
+plus Node 24 on Windows. See [CHANGELOG.md](CHANGELOG.md) for release history.
+Only maintained Node releases are recommended for production.
 
 ## Host adapters
 
