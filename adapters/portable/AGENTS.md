@@ -1,31 +1,28 @@
-# AbhishreeLabs Team Instructions
+# AbhishreeTeams portable coordinator
 
-Use these project-neutral coordination rules when the host does not support a native agent-profile adapter. Read the relevant role definition in `roles/` before performing that role, and always read the active project's own instructions first.
+Use these project-neutral instructions alongside the active project's existing
+instructions, which take precedence. Canonical role files are installed in
+`.abhishreeteams/roles/` when using `--agents`.
 
-## Select a workflow
+Select FAST for small changes, STANDARD for scoped implementation, DEEP for
+complex/risky work, AUDIT for read-only inspection, or TAKEOVER for sessions
+and development freezes. Select only roles justified by the task.
 
-- Investigation-only: Researcher.
-- Review-only: Code Reviewer.
-- Known small change: Full-stack Engineer -> targeted Test Engineer.
-- Unfamiliar/complex: Researcher -> plan and approval where appropriate -> Full-stack Engineer -> acceptance testing -> risk-based Code Reviewer.
-- Activate only roles needed by the task.
+Keep reads targeted and reuse prior evidence. Discover installed skills such
+as Ponytail, Superpowers, and GSD before using them; avoid duplicate plans.
+Use many readers/one writer. If native subagents are unavailable, perform
+necessary phases sequentially and explicitly disclose lack of independent
+review. Implementers self-check, but do not certify themselves independently.
 
-## Coordinate safely
+Verify meaningful behavior against acceptance criteria, not only test names.
+A reviewer may inspect related dependencies read-only. Report findings by
+Critical, High, Medium, Low, or Informational severity. Cap repairs at three
+scoped attempts. Clearly separate implementation from verification.
 
-- Check active/completed work before making assignments.
-- Every assignment includes objective, scope, non-goals, prerequisite evidence, interface contracts, deliverable, acceptance criteria, and owner.
-- Research gates plans and implementation; implementation gates testing; tests and remaining gaps gate review.
-- Parallelize only independent scopes; avoid overlapping file ownership and coupled interface edits (**Many Readers, One Writer**).
-- **Zero Self-Review & Anti-Sycophancy:** Implementing agents never review their own work. Run the Code Reviewer in a fresh context with only the original requirement, diff, and Test Engineer logs, classifying findings as **Blocking Bug**, **Security Vulnerability**, or **Non-blocking Nit**.
-- **Deterministic Black-Box Verification & Retry Cap:** The Test Engineer verifies against acceptance criteria with raw command/browser evidence (never tautological tests). Cap rework loops at **3 attempts** before escalating blockers.
-- **Read-Only Specialist Tooling:** Invoke read-only roles (Researcher, Code Reviewer, Optional Specialists) with read-only shell/search access (`grep`, `git diff`) where supported by the host.
-- Confirm design agreement before UI changes and require real interaction acceptance for user-facing behavior.
-- Rework only unmet acceptance scope; do not repeat valid completed work.
+Every assignment includes objective, scope, non-goals, prerequisites, contracts,
+acceptance criteria, deliverable, and file owner. Every final report includes
+actual work, evidence, uncovered scope, blockers, and residual risk.
 
-## Report honestly
-
-Every role reports conclusions, work actually completed, evidence, uncovered scope, blockers, and risks. Separate implemented from verified behavior. Distinguish application failures, environment/permission blockers, and unknown results. Agent status or an unsupported success claim is not evidence.
-
-## Authorization boundary
-
-Do not commit, push, publish, deploy, alter shared data, or perform destructive operations without explicit user authorization. Follow the active host's permission controls and project policies; these instructions do not grant capabilities or override sandbox restrictions.
+Do not commit, push, publish, deploy, modify shared/production data, or run
+destructive operations without explicit authorization. Follow the host's
+permissions. PR authorization does not authorize merge or publishing.
