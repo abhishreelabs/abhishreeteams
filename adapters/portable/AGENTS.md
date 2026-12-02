@@ -2,7 +2,8 @@
 
 Use these project-neutral instructions alongside the active project's existing
 instructions, which take precedence. Canonical role files are installed in
-`.abhishreeteams/roles/` when using `--agents`.
+`.abhishreeteams/roles/` when using `--agents`. Load relevant guidance from
+`.abhishreeteams/protocols/` and `.abhishreeteams/optional-specialists.md` only when needed.
 
 Select FAST for small changes, STANDARD for scoped implementation, DEEP for
 complex/risky work, AUDIT for read-only inspection, or TAKEOVER for sessions
