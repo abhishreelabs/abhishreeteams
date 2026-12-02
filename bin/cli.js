@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const start = '<!-- abhishreeteams:begin -->';
 const end = '<!-- abhishreeteams:end -->';
 const args = process.argv.slice(2), opts = new Set(args);
-const help = \`AbhishreeTeams — safety-first engineering orchestration
+const help = `AbhishreeTeams — safety-first engineering orchestration
 Usage:
   npx abhishreeteams                    Install Gemini / Antigravity skill
   npx abhishreeteams --agents           Install portable repo guidance and roles
@@ -16,7 +16,7 @@ Usage:
   npx abhishreeteams --uninstall        Remove only unchanged managed content
   npx abhishreeteams --dry-run          Preview without writing
   npx abhishreeteams --version          Print version
-\`;
+`;
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 function exists(p) { return fs.existsSync(p); }
 function list(dir) { return fs.readdirSync(dir).filter(f => fs.statSync(path.join(dir,f)).isFile()).sort(); }
@@ -43,7 +43,7 @@ function file(src, dest, action, dry) {
 function agents(dest, action, dry) {
   safe(dest);
   const original = exists(dest) ? read(dest) : '';
-  const source = read(path.join(root,'adapters/portable/AGENTS.md')).replace('roles/', '.abhishreeteams/roles/').trimEnd();
+  const source = read(path.join(root,'adapters/portable/AGENTS.md')).trimEnd();
   const block = start + '\n' + source + '\n' + end;
   const a = original.indexOf(start), b = original.indexOf(end);
   if ((a < 0) !== (b < 0) || (a >= 0 && (b < a || original.indexOf(start,a+1) >= 0 || original.indexOf(end,b+1) >= 0)))
