@@ -8,14 +8,17 @@
 - Explicit single-agent fallback and interoperability with installed skills.
 - Complete portable and Gemini role delivery, Claude/Codex/Copilot profile
   installation, diagnostics, dry run, guarded removal and version output.
-- Node installer regression tests and Linux/Windows CI.
+- Node installer regression tests and Linux/Windows/macOS CI.
+- Explicit hash-verified upgrades with backups and v1.0.1 migration.
 
 ### Fixed
 - Portable installation no longer overwrites existing project instructions.
 - Managed instructions preserve existing LF/CRLF content and reject malformed,
   duplicate, nested or modified sections.
 - Existing files are checked before modification; project instruction updates
-  use staged replacement. Symlinks and invalid host paths are refused.
+  use staged replacement, including new files. Invalid UTF-8 is refused.
+- Canonical trusted roots permit symlinks above home or workspace; symlinks
+  below that root and invalid host paths are refused.
 - Independent review can inspect relevant read-only context rather than
   relying exclusively on the diff and test logs.
 
