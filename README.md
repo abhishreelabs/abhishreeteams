@@ -24,7 +24,7 @@ npx abhishreeteams --agents
 ```
 
 This keeps existing `AGENTS.md` content and adds a marked AbhishreeTeams section.
-It also installs role definitions under `.abhishreeteams/roles/`.
+It also installs roles, protocols and specialist guidance under `.abhishreeteams/`.
 Running the command again is safe; modified managed content is never
 silently overwritten.
 
@@ -49,6 +49,22 @@ npx skills add abhishreelabs/abhishreeteams --skill abhishreeteams
 
 This is a separate installer with its own supported destinations.
 
+## Upgrade an existing installation
+
+```bash
+npx abhishreeteams --upgrade --dry-run
+npx abhishreeteams --upgrade
+npx abhishreeteams --agents --upgrade
+npx abhishreeteams --host claude --upgrade
+```
+
+The upgrade recognizes exact v1.0.1 shipped content and subsequently installed
+content recorded in a versioned SHA-256 manifest. It backs up changed pristine
+files before replacement; edited managed files are refused. For a customized
+legacy unmarked AGENTS.md, existing text is preserved, so reconcile redundant
+old team instructions manually. Keep manifests intact and review backups before
+removing them. Ordinary installs never overwrite differing files.
+
 ## CLI maintenance
 
 ```bash
@@ -69,7 +85,13 @@ files must be reconciled manually. If a conflict exists, installation fails
 rather than replacing the file. Run the installer only in a trusted workspace
 with no concurrent filesystem writers. Individual file changes are guarded,
 but a crash or filesystem failure can leave a partial installation; rerun the
-same command after resolving the reported error.
+same command after resolving the reported error (including `--upgrade` if used).
+New files are staged before publication; hard-link support is required on the
+installation filesystem. A hard crash can leave `.abhishreeteams-tmp-*`
+directories; inspect and remove these manually once no installer is active.
+Symlinks above the canonical home/workspace root are supported; symlinks below
+it are refused, including dotfiles-manager links. Invalid UTF-8 is refused.
+Backups and empty directories are retained intentionally.
 
 ## Execution modes
 
@@ -115,7 +137,7 @@ npm pack --dry-run
 The tests cover cross-host installer behavior, non-destructive `AGENTS.md`
 editing, idempotence, conflict refusal, diagnostics, uninstall, and dry-run.
 GitHub Actions checks Node 18 (legacy compatibility), 22 and 24 on Linux,
-plus Node 24 on Windows. See [CHANGELOG.md](CHANGELOG.md) for release history.
+plus Node 24 on Windows and macOS. See [CHANGELOG.md](CHANGELOG.md) for release history.
 Only maintained Node releases are recommended for production.
 
 ## Host adapters
