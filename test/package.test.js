@@ -19,16 +19,23 @@ function npm(args, cwd) {
   return run(process.execPath, [process.env.npm_execpath, ...args], cwd);
 }
 
-test('packed npm artifact contains runtime files and installs without source tree', t => {
+test('packed npm artifact contains runtime files and installs without source tree', (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'abhishreeteams-pack-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const [packed] = JSON.parse(npm(['pack', '--json', '--ignore-scripts', '--pack-destination', temp], root));
-  const paths = new Set(packed.files.map(file => file.path));
+  const paths = new Set(packed.files.map((file) => file.path));
   for (const file of [
-    'package.json', 'bin/cli.js', 'bin/legacy-hashes.json', 'SKILL.md',
-    'optional-specialists.md', 'protocols/takeover.md', 'protocols/efficiency.md',
-    'roles/project-manager.md', 'adapters/portable/AGENTS.md',
-  ]) assert.ok(paths.has(file), 'Missing packed file: ' + file);
+    'package.json',
+    'bin/cli.js',
+    'bin/legacy-hashes.json',
+    'SKILL.md',
+    'optional-specialists.md',
+    'protocols/takeover.md',
+    'protocols/efficiency.md',
+    'roles/project-manager.md',
+    'adapters/portable/AGENTS.md',
+  ])
+    assert.ok(paths.has(file), 'Missing packed file: ' + file);
   for (const dir of ['roles', 'protocols', 'adapters']) {
     function check(directory) {
       for (const entry of fs.readdirSync(path.join(root, directory), { withFileTypes: true })) {
@@ -39,21 +46,41 @@ test('packed npm artifact contains runtime files and installs without source tre
     }
     check(dir);
   }
-  assert.ok([...paths].every(file => !file.startsWith('test/')), 'Test fixtures must not ship');
+  assert.ok(
+    [...paths].every((file) => !file.startsWith('test/')),
+    'Test fixtures must not ship',
+  );
 
   const project = path.join(temp, 'project');
   const home = path.join(temp, 'home');
-  fs.mkdirSync(project); fs.mkdirSync(home);
-  fs.writeFileSync(path.join(project, 'package.json'), '{"name":"pack-smoke","version":"1.0.0","private":true}');
-  npm(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-package-lock', path.join(temp, packed.filename)], project);
+  fs.mkdirSync(project);
+  fs.mkdirSync(home);
+  fs.writeFileSync(
+    path.join(project, 'package.json'),
+    '{"name":"pack-smoke","version":"1.0.0","private":true}',
+  );
+  npm(
+    [
+      'install',
+      '--offline',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      '--no-package-lock',
+      path.join(temp, packed.filename),
+    ],
+    project,
+  );
   const cli = path.join(project, 'node_modules', pkg.name, 'bin', 'cli.js');
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   const invoke = (...args) => run(process.execPath, [cli, ...args], project, env);
   assert.equal(invoke('--version').trim(), pkg.version);
   assert.match(invoke('--help'), /--upgrade/);
-  invoke('--agents'); invoke('--agents', '--doctor');
+  invoke('--agents');
+  invoke('--agents', '--doctor');
   assert.ok(fs.existsSync(path.join(project, '.abhishreeteams/protocols/takeover.md')));
-  invoke(); invoke('--doctor');
+  invoke();
+  invoke('--doctor');
   assert.ok(fs.existsSync(path.join(home, '.gemini/config/skills/abhishreeteams/SKILL.md')));
   for (const host of ['claude', 'codex', 'copilot']) {
     invoke('--host', host);
