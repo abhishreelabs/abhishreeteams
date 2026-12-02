@@ -1,0 +1,29 @@
+{
+  "name": "abhishreeteams",
+  "version": "1.0.0",
+  "description": "Portable 5-role engineering & QA team orchestration protocol for AI coding agents",
+  "bin": {
+    "abhishreeteams": "./bin/cli.js"
+  },
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "optional-specialists.md",
+    "roles/",
+    "adapters/",
+    "bin/"
+  ],
+  "keywords": [
+    "ai",
+    "agents",
+    "skills",
+    "orchestration",
+    "qa",
+    "abhishreeteams"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abhishreelabs/abhishreeteams.git"
+  }
+}
