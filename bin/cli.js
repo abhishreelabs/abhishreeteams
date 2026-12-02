@@ -8,6 +8,7 @@ const version = require('../package.json').version;
 let trustedRoot;
 const legacy = require('./legacy-hashes.json');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
+const normalize = value => value.replace(/\r\n/g, '\n');
 const gitHash = value => crypto.createHash('sha1').update('blob ' + Buffer.byteLength(value) + '\0').update(value).digest('hex');
 const root = path.resolve(__dirname, '..');
 const start = '<!-- abhishreeteams:begin -->';
@@ -84,6 +85,31 @@ function key(dest) { return path.relative(trustedRoot, dest).split(path.sep).joi
 function record(dest, value) {
   manifest[key(dest)] = { version, sha256: hash(value) };
 }
+function compareVersions(a, b) {
+  const pattern = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+  const left = pattern.exec(a), right = pattern.exec(b);
+  if (!left || !right) throw Error('Invalid managed version metadata');
+  for (let i = 1; i <= 3; i++) {
+    const delta = BigInt(left[i]) - BigInt(right[i]);
+    if (delta !== 0n) return delta > 0n ? 1 : -1;
+  }
+  if (!left[4] || !right[4]) return left[4] ? -1 : right[4] ? 1 : 0;
+  const x = left[4].split('.'), y = right[4].split('.');
+  for (let i = 0; i < Math.max(x.length,y.length); i++) {
+    if (x[i] === undefined) return -1;
+    if (y[i] === undefined) return 1;
+    if (x[i] === y[i]) continue;
+    const xn = /^\d+$/.test(x[i]), yn = /^\d+$/.test(y[i]);
+    if (xn && yn) return BigInt(x[i]) > BigInt(y[i]) ? 1 : -1;
+    if (xn !== yn) return xn ? -1 : 1;
+    return x[i] > y[i] ? 1 : -1;
+  }
+  return 0;
+}
+function rejectDowngrade(installed, dest) {
+  if (installed && compareVersions(installed, version) > 0)
+    throw Error('Refusing downgrade from ' + installed + ' to ' + version + ': ' + dest);
+}
 function pristine(dest, value, src) {
   const item = manifest[key(dest)];
   return (item && typeof item.version === 'string' && item.sha256 === hash(value)) ||
@@ -101,6 +127,7 @@ function backup(dest, value, dry = false) {
 function file(src, dest, action, dry) {
   safe(dest);
   const content = read(src), current = exists(dest) ? read(dest) : null;
+  if (action === 'install') rejectDowngrade(manifest[key(dest)]?.version, dest);
   if (action === 'doctor') {
     if (current !== content) throw Error('Missing or modified managed file: ' + dest);
     log('OK', dest); return;
@@ -113,7 +140,8 @@ function file(src, dest, action, dry) {
     return;
   }
   if (current !== null && current !== content) {
-    if (!opts.has('--upgrade') || !pristine(dest, current, src)) throw Error('Refusing to overwrite: ' + dest + '; use --upgrade for pristine older files');
+    if (!pristine(dest, current, src)) throw Error('Refusing to overwrite: ' + dest + '; edited or unrecognized content; back up and reconcile manually');
+    if (!opts.has('--upgrade')) throw Error('Refusing to overwrite: ' + dest + '; recognized older content; rerun with --upgrade');
     log(dry ? 'Would upgrade' : 'Upgraded', dest);
     backup(dest, current, dry);
     if (!dry) { stagedWrite(dest, current, content); record(dest, content); }
@@ -125,7 +153,7 @@ function file(src, dest, action, dry) {
 }
 function buildBlock(source, eol) {
   const body = source.replace(/\r?\n/g, eol);
-  return start + eol + '<!-- abhishreeteams:version=' + version + ';sha256=' + hash(body) + ' -->' + eol + body + eol + end;
+  return start + eol + '<!-- abhishreeteams:version=' + version + ';sha256=' + hash(normalize(body)) + ' -->' + eol + body + eol + end;
 }
 function parseMarkers(original, dest) {
   const markers = [];
@@ -148,17 +176,27 @@ function parseMarkers(original, dest) {
     throw Error('Malformed managed section: ' + dest);
   return { a, b, fence };
 }
-function embeddedPristine(block) {
+function embeddedMetadata(block) {
   const match = block.match(/^<!-- abhishreeteams:begin -->(\r?\n)<!-- abhishreeteams:version=(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.+-]+)?);sha256=([a-f0-9]{64}) -->\1([\s\S]*)\1<!-- abhishreeteams:end -->$/);
-  return Boolean(match && hash(match[4]) === match[3]);
+  if (!match) return null;
+  return { version: match[2], valid: hash(normalize(match[4])) === match[3] || hash(match[4]) === match[3] };
+}
+function embeddedPristine(block) {
+  return embeddedMetadata(block)?.valid === true;
 }
 function agents(dest, action, dry) {
   safe(dest);
   const original = exists(dest) ? read(dest) : '';
   const source = read(path.join(root,'adapters/portable/AGENTS.md')).trimEnd();
-  const eol = original.includes('\r\n') ? '\r\n' : '\n';
-  const block = buildBlock(source, eol);
   const { a, b, fence } = parseMarkers(original, dest);
+  const previousBlock = a >= 0 ? original.slice(a, b + end.length) : null;
+  const eol = (previousBlock ?? original).includes('\r\n') ? '\r\n' : '\n';
+  const block = buildBlock(source, eol);
+  const metadata = previousBlock && embeddedMetadata(previousBlock);
+  if (action === 'install') {
+    rejectDowngrade(manifest[key(dest)]?.version, dest);
+    rejectDowngrade(metadata?.version, dest);
+  }
   if (action === 'doctor') {
     if (a < 0 || original.slice(a,b+end.length) !== block) throw Error('Missing or modified managed section: '+dest);
     log('OK', dest); return;
@@ -178,7 +216,8 @@ function agents(dest, action, dry) {
   if (a >= 0) {
     const previous = original.slice(a,b+end.length);
     if (previous !== block) {
-      if (!opts.has('--upgrade') || (!pristine(dest, previous) && !embeddedPristine(previous))) throw Error('Refusing to replace changed section: '+dest);
+      if (!pristine(dest, previous) && !embeddedPristine(previous)) throw Error('Refusing to replace changed section: ' + dest + '; edited or unrecognized content; back up and reconcile manually');
+      if (!opts.has('--upgrade')) throw Error('Refusing to replace changed section: ' + dest + '; recognized older block; rerun with --upgrade');
       log(dry ? 'Would upgrade' : 'Upgraded', dest);
       backup(dest, original, dry);
       if (!dry) { stagedWrite(dest, original, original.slice(0,a)+block+original.slice(b+end.length)); record(dest, block); }
