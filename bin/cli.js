@@ -79,12 +79,12 @@ function pristine(dest, value, src) {
   return (item && item.sha256 === hash(value)) ||
     (src && legacy[path.relative(root, src).split(path.sep).join('/')] === gitHash(value));
 }
-function backup(dest, value) {
+function backup(dest, value, dry = false) {
   const target = dest + '.abhishreeteams-backup-' + hash(value).slice(0, 16);
   safe(target);
   if (exists(target)) {
     if (read(target) !== value) throw Error('Backup conflict: ' + target);
-  } else stagedWrite(target, null, value);
+  } else if (!dry) stagedWrite(target, null, value);
   log('Backup', target);
 }
 function file(src, dest, action, dry) {
@@ -104,7 +104,8 @@ function file(src, dest, action, dry) {
   if (current !== null && current !== content) {
     if (!opts.has('--upgrade') || !pristine(dest, current, src)) throw Error('Refusing to overwrite: ' + dest + '; use --upgrade for pristine older files');
     log(dry ? 'Would upgrade' : 'Upgraded', dest);
-    if (!dry) { backup(dest, current); stagedWrite(dest, current, content); record(dest, content); }
+    backup(dest, current, dry);
+    if (!dry) { stagedWrite(dest, current, content); record(dest, content); }
     return;
   }
   if (current === content) { log('Already installed', dest); if (!dry) record(dest, content); return; }
@@ -116,7 +117,8 @@ function agents(dest, action, dry) {
   const original = exists(dest) ? read(dest) : '';
   const source = read(path.join(root,'adapters/portable/AGENTS.md')).trimEnd();
   const eol = original.includes('\r\n') ? '\r\n' : '\n';
-  const block = start + eol + source.replace(/\r?\n/g, eol) + eol + end;
+  const body = source.replace(/\r?\n/g, eol);
+  const block = start + eol + '<!-- abhishreeteams:version=' + version + ';sha256=' + hash(body) + ' -->' + eol + body + eol + end;
   const markers = [];
   let offset = 0;
   let fence = null;
@@ -156,15 +158,18 @@ function agents(dest, action, dry) {
     if (previous !== block) {
       if (!opts.has('--upgrade') || !pristine(dest, previous)) throw Error('Refusing to replace changed section: '+dest);
       log(dry ? 'Would upgrade' : 'Upgraded', dest);
-      if (!dry) { backup(dest, original); stagedWrite(dest, original, original.slice(0,a)+block+original.slice(b+end.length)); record(dest, block); }
+      backup(dest, original, dry);
+      if (!dry) { stagedWrite(dest, original, original.slice(0,a)+block+original.slice(b+end.length)); record(dest, block); }
     } else { log('Already installed',dest); if (!dry) record(dest, block); }
     return;
   }
+  if (fence) throw Error('Unclosed Markdown fence: ' + dest);
   const oldPortable = legacy['adapters/portable/AGENTS.md'] === gitHash(original);
   if (oldPortable && !opts.has('--upgrade')) throw Error('Legacy portable instructions detected; rerun with --agents --upgrade');
   const updated = (original && !oldPortable ? original+eol : '') + block + eol;
   log(dry?'Would update':'Updated',dest);
-  if (!dry) { if (oldPortable) backup(dest, original); stagedWrite(dest, exists(dest) ? original : null, updated); record(dest, block); }
+  if (oldPortable) backup(dest, original, dry);
+  if (!dry) { stagedWrite(dest, exists(dest) ? original : null, updated); record(dest, block); }
 }
 function main() {
   if (opts.has('--help') || opts.has('-h')) return log(help);
