@@ -168,7 +168,7 @@ test('unexpected write failure is reported and retry completes installation',t=>
   const ctx=sandbox(t),dest=path.join(ctx.cwd,'AGENTS.md'),preload=path.join(ctx.home,'fault.cjs');
   const original='# Existing instructions\n';
   fs.writeFileSync(dest,original);
-  fs.writeFileSync(preload,"const fs=require('node:fs');const write=fs.writeFileSync;let count=0;fs.writeFileSync=function(p,...args){if(String(p).includes('roles') && ++count===2)throw Error('injected write failure');return write.call(this,p,...args);};");
+  fs.writeFileSync(preload,"const fs=require('node:fs');const write=fs.writeFileSync;let count=0;fs.writeFileSync=function(p,...args){if(String(p).includes('roles') && ++count===2){write.call(this,p,'truncated');throw Error('injected write failure');}return write.call(this,p,...args);};");
   const result=spawnSync(process.execPath,['--require',preload,cli,'--agents'],{cwd:ctx.cwd,env:{...process.env,HOME:ctx.home,USERPROFILE:ctx.home},encoding:'utf8'});
   assert.notEqual(result.status,0);
   assert.match(result.stderr,/injected write failure.*operation incomplete/);
@@ -177,4 +177,76 @@ test('unexpected write failure is reported and retry completes installation',t=>
   success(run(['--agents','--doctor'],ctx));
   success(run(['--agents','--uninstall'],ctx));
   assert.equal(fs.readFileSync(dest,'utf8'),original);
+});
+
+test('v1.0.1 default and portable installations can be upgraded with backups',t=>{
+  const ctx=sandbox(t);
+  const fixture=path.join(__dirname,'fixtures/v1.0.1');
+  const base=path.join(ctx.home,'.gemini/config/skills/abhishreeteams');
+  fs.mkdirSync(base,{recursive:true});
+  const old=fs.readFileSync(path.join(fixture,'SKILL.md'));
+  fs.writeFileSync(path.join(base,'SKILL.md'),old);
+  assert.notEqual(run([],ctx).status,0);
+  success(run(['--upgrade','--dry-run'],ctx));
+  assert.deepEqual(fs.readFileSync(path.join(base,'SKILL.md')),old);
+  success(run(['--upgrade'],ctx));
+  success(run(['--doctor'],ctx));
+  const backup=fs.readdirSync(base).find(f=>f.startsWith('SKILL.md.abhishreeteams-backup-'));
+  assert.deepEqual(fs.readFileSync(path.join(base,backup)),old);
+  const agents=path.join(ctx.cwd,'AGENTS.md'),oldAgents=fs.readFileSync(path.join(fixture,'AGENTS.md'));
+  fs.writeFileSync(agents,oldAgents);
+  success(run(['--agents','--upgrade'],ctx));
+  const installed=fs.readFileSync(agents,'utf8');
+  assert.match(installed,/abhishreeteams:version=1.1.0;sha256=/);
+  assert.doesNotMatch(installed,/# AbhishreeLabs Team Instructions/);
+  assert.deepEqual(fs.readFileSync(path.join(ctx.cwd,fs.readdirSync(ctx.cwd).find(f=>f.startsWith('AGENTS.md.abhishreeteams-backup-')))),oldAgents);
+  success(run(['--agents','--doctor'],ctx));
+  assert.ok(fs.existsSync(path.join(ctx.cwd,'.abhishreeteams/protocols/takeover.md')));
+});
+
+test('manifest permits pristine old content but refuses subsequent user edits',t=>{
+  const ctx=sandbox(t);
+  success(run(['--agents'],ctx));
+  const dest=path.join(ctx.cwd,'.abhishreeteams/roles/researcher.md');
+  const manifestPath=path.join(ctx.cwd,'.abhishreeteams/manifest.json');
+  const manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
+  const old='Previous release content\n';
+  const digest=require('node:crypto').createHash('sha256').update(old).digest('hex');
+  fs.writeFileSync(dest,old);
+  manifest.files['.abhishreeteams/roles/researcher.md']={version:'1.0.9',sha256:digest};
+  fs.writeFileSync(manifestPath,JSON.stringify(manifest));
+  success(run(['--agents','--upgrade'],ctx));
+  success(run(['--agents','--doctor'],ctx));
+  fs.appendFileSync(dest,'User edit\n');
+  const edited=fs.readFileSync(dest);
+  assert.notEqual(run(['--agents','--upgrade'],ctx).status,0);
+  assert.deepEqual(fs.readFileSync(dest),edited);
+});
+
+test('invalid UTF-8 instructions are refused without byte changes',t=>{
+  const ctx=sandbox(t),dest=path.join(ctx.cwd,'AGENTS.md');
+  const original=Buffer.from([0x23,0x20,0xff,0x0a]);
+  fs.writeFileSync(dest,original);
+  assert.match(run(['--agents'],ctx).stderr,/Invalid UTF-8/);
+  assert.deepEqual(fs.readFileSync(dest),original);
+});
+
+test('documented markers inside Markdown fences do not conflict',t=>{
+  const ctx=sandbox(t),dest=path.join(ctx.cwd,'AGENTS.md');
+  const original=['# Examples','~~~html','<!-- abhishreeteams:begin -->','<!-- abhishreeteams:end -->','~~~',''].join('\n');
+  fs.writeFileSync(dest,original);
+  success(run(['--agents'],ctx));
+  success(run(['--agents','--doctor'],ctx));
+  success(run(['--agents','--uninstall'],ctx));
+  assert.equal(fs.readFileSync(dest,'utf8'),original);
+});
+
+test('symlink above trusted home or cwd is accepted',t=>{
+  const ctx=sandbox(t),link=path.join(ctx.cwd,'alias');
+  try { fs.symlinkSync(ctx.home,link,process.platform==='win32'?'junction':'dir'); }
+  catch(error) { if (process.platform==='win32' && ['EPERM','EACCES'].includes(error.code)) return t.skip('Symlink permission unavailable'); throw error; }
+  success(run([], {...ctx,home:link}));
+  assert.ok(fs.existsSync(path.join(ctx.home,'.gemini/config/skills/abhishreeteams/SKILL.md')));
+  success(run(['--agents'], {...ctx,cwd:link}));
+  assert.ok(fs.existsSync(path.join(ctx.home,'AGENTS.md')));
 });
